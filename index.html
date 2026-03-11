@@ -3,7 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My Google AI Studio App</title>
+    <title>Gestion des Courriers ENA RABAT</title>
+    <script>
+      // Fix for "Uncaught TypeError: Cannot set property fetch of #<Window> which has only a getter"
+      // This error occurs when a library attempts to overwrite the global fetch function.
+      // In modern browsers and certain sandboxed environments, window.fetch is read-only.
+      (function() {
+        try {
+          var originalFetch = window.fetch;
+          if (originalFetch) {
+            Object.defineProperty(window, 'fetch', {
+              get: function() { return originalFetch; },
+              set: function(v) { console.warn('Attempt to overwrite window.fetch blocked:', v); },
+              configurable: true
+            });
+          }
+        } catch (e) {
+          console.debug('Could not protect window.fetch:', e);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

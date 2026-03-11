@@ -104,13 +104,36 @@ app.get("/api/stats", (req, res) => {
 });
 
 app.get("/api/courrier-entrant", (req, res) => {
-  const rows = db.prepare(`
+  const { expediteur, objet, date, statut } = req.query;
+  let query = `
     SELECT c.*, d.nom as department_nom, u.nom_complet as assigned_nom 
     FROM courrier_entrant c
     LEFT JOIN departments d ON c.department_id = d.id
     LEFT JOIN users u ON c.assigned_to = u.id
-    ORDER BY c.created_at DESC
-  `).all();
+    WHERE 1=1
+  `;
+  const params: any[] = [];
+
+  if (expediteur) {
+    query += ` AND c.expediteur LIKE ?`;
+    params.push(`%${expediteur}%`);
+  }
+  if (objet) {
+    query += ` AND c.objet LIKE ?`;
+    params.push(`%${objet}%`);
+  }
+  if (date) {
+    query += ` AND c.date_reception = ?`;
+    params.push(date);
+  }
+  if (statut) {
+    query += ` AND c.statut = ?`;
+    params.push(statut);
+  }
+
+  query += ` ORDER BY c.created_at DESC`;
+
+  const rows = db.prepare(query).all(...params);
   res.json(rows);
 });
 
@@ -142,16 +165,135 @@ app.post("/api/courrier-entrant", (req, res) => {
   res.json({ success: true, numero });
 });
 
+app.get("/api/courrier-sortant", (req, res) => {
+  const { destinataire, objet, date, statut } = req.query;
+  let query = `
+    SELECT c.*, d.nom as department_nom
+    FROM courrier_sortant c
+    LEFT JOIN departments d ON c.department_id = d.id
+    WHERE 1=1
+  `;
+  const params: any[] = [];
+
+  if (destinataire) {
+    query += ` AND c.destinataire LIKE ?`;
+    params.push(`%${destinataire}%`);
+  }
+  if (objet) {
+    query += ` AND c.objet LIKE ?`;
+    params.push(`%${objet}%`);
+  }
+  if (date) {
+    query += ` AND c.date_emission = ?`;
+    params.push(date);
+  }
+  if (statut) {
+    query += ` AND c.statut = ?`;
+    params.push(statut);
+  }
+
+  query += ` ORDER BY c.created_at DESC`;
+
+  const rows = db.prepare(query).all(...params);
+  res.json(rows);
+});
+
+app.post("/api/courrier-sortant", (req, res) => {
+  const { destinataire, objet, reference, department_id, notes, document_base64 } = req.body;
+  const count = db.prepare("SELECT COUNT(*) as count FROM courrier_sortant").get() as { count: number };
+  const numero = `CS-${new Date().getFullYear()}-${(count.count + 1).toString().padStart(4, '0')}`;
+  
+  let document_path = null;
+  if (document_base64) {
+    const matches = document_base64.match(/^data:([A-Za-z-+/]+);base64,(.+)$/);
+    if (matches && matches.length === 3) {
+      const mimeType = matches[1];
+      const base64Data = matches[2];
+      const extension = mimeType.split('/')[1] || 'bin';
+      const filename = `doc_out_${Date.now()}.${extension}`;
+      const uploadDir = path.join(__dirname, 'public', 'uploads');
+      if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+      fs.writeFileSync(path.join(uploadDir, filename), base64Data, 'base64');
+      document_path = `/uploads/${filename}`;
+    }
+  }
+
+  const stmt = db.prepare(`
+    INSERT INTO courrier_sortant (numero_courrier, destinataire, objet, reference, department_id, document_path)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+  stmt.run(numero, destinataire, objet, reference, department_id, document_path);
+  res.json({ success: true, numero });
+});
+
 app.get("/api/departments", (req, res) => {
   res.json(db.prepare("SELECT * FROM departments").all());
 });
 
 app.get("/api/users", (req, res) => {
-  res.json(db.prepare("SELECT id, nom_complet, username, role_id, department_id FROM users").all());
+  const rows = db.prepare(`
+    SELECT u.id, u.nom_complet, u.username, u.role_id, u.department_id, r.nom as role_nom, d.nom as department_nom
+    FROM users u
+    LEFT JOIN roles r ON u.role_id = r.id
+    LEFT JOIN departments d ON u.department_id = d.id
+  `).all();
+  res.json(rows);
+});
+
+app.post("/api/users", (req, res) => {
+  const { username, password, nom_complet, role_id, department_id } = req.body;
+  try {
+    const stmt = db.prepare(`
+      INSERT INTO users (username, password, nom_complet, role_id, department_id)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    stmt.run(username, password, nom_complet, role_id, department_id);
+    res.json({ success: true });
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.put("/api/users/:id", (req, res) => {
+  const { username, password, nom_complet, role_id, department_id } = req.body;
+  try {
+    if (password) {
+      const stmt = db.prepare(`
+        UPDATE users 
+        SET username = ?, password = ?, nom_complet = ?, role_id = ?, department_id = ?
+        WHERE id = ?
+      `);
+      stmt.run(username, password, nom_complet, role_id, department_id, req.params.id);
+    } else {
+      const stmt = db.prepare(`
+        UPDATE users 
+        SET username = ?, nom_complet = ?, role_id = ?, department_id = ?
+        WHERE id = ?
+      `);
+      stmt.run(username, nom_complet, role_id, department_id, req.params.id);
+    }
+    res.json({ success: true });
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.delete("/api/users/:id", (req, res) => {
+  db.prepare("DELETE FROM users WHERE id = ?").run(req.params.id);
+  res.json({ success: true });
+});
+
+app.get("/api/roles", (req, res) => {
+  res.json(db.prepare("SELECT * FROM roles").all());
 });
 
 app.get("/api/settings", (req, res) => {
-  res.json(db.prepare("SELECT * FROM parametres_application WHERE id = 1").get());
+  const settings = db.prepare("SELECT * FROM parametres_application WHERE id = 1").get();
+  res.json(settings || {
+    nom_administration: 'Gesco Administration',
+    couleur_primaire: '#0f172a',
+    couleur_secondaire: '#3b82f6'
+  });
 });
 
 app.post("/api/settings", (req, res) => {

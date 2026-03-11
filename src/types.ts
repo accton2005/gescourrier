@@ -1,9 +1,16 @@
+export interface Role {
+  id: number;
+  nom: string;
+}
+
 export interface User {
   id: number;
   username: string;
   nom_complet: string;
   role_id: number;
+  role_nom?: string;
   department_id: number;
+  department_nom?: string;
 }
 
 export interface Department {
@@ -26,6 +33,24 @@ export interface CourrierEntrant {
   assigned_nom?: string;
   statut: string;
   emplacement_physique: string;
+  document_path: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface CourrierSortant {
+  id: number;
+  numero_enregistrement: string;
+  date_envoi: string;
+  destinataire: string;
+  objet: string;
+  reference: string;
+  priorite: 'Basse' | 'Moyenne' | 'Haute' | 'Urgente';
+  department_id: number;
+  department_nom?: string;
+  created_by: number;
+  created_nom?: string;
+  statut: string;
   document_path: string;
   notes: string;
   created_at: string;

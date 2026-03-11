@@ -1,5 +1,7 @@
 {
-  "name": "Gesco - Gestion des Courriers",
+  "name": "Gestion des Courriers ENA RABAT",
   "description": "Système professionnel de gestion des courriers administratifs (entrants/sortants), archivage et workflow pour les administrations publiques.",
-  "requestFramePermissions": ["camera"]
+  "requestFramePermissions": [
+    "camera"
+  ]
 }
